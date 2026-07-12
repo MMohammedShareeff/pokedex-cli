@@ -1,7 +1,5 @@
-import { read } from "node:fs";
-import { StringifyOptions } from "node:querystring";
 import * as readline from "node:readline"
-import { queryObjects } from "node:v8";
+import { State } from "./state.js"
 
 export function cleanInput(input: string): string[] {
     let lowered = input.toLowerCase()
@@ -11,62 +9,54 @@ export function cleanInput(input: string): string[] {
     return filtered;
 }
 
-export function commandExit() {
+export async function commandExit(inState: State) {
     console.log("Closing the Pokedex... Goodbye!");
+    inState.rl.close()
     return;
 }
 
-
-export function commandHelp(commands: Record<string, CLICommand>) {
+export async function commandHelp(inState: State) {
     console.log("Welcome to the Pokedex!");
     console.log("Usage:\n")
-    const objEntries = Object.entries(commands)
+    const objEntries = Object.entries(inState.commands)
     for (let i = 0; i < objEntries.length; i++) {
-        const [key, commandInfo] = objEntries[i];
+        const [_, commandInfo] = objEntries[i];
         console.log(`${commandInfo.name}: ${commandInfo.description}`);
     }
 }
 
-export type CLICommand = {
-    name: string;
-    description: string;
-    callback: (commands: Record<string, CLICommand>) => void;
+export async function commandMap(inState: State) {
+    const locations = await inState.pokeAPI.fetchLocations(inState.nextLocationURL);
+    inState.nextLocationURL = locations.next ?? "";
+    inState.prevLocationURL = locations.previous ?? "";
+    for (const location of locations.results) {
+        console.log(location.name);
+    }
 }
 
-export function getCommands(): Record<string, CLICommand> {
-    return {
-        exit: {
-            name: "exit",
-            description: "Exit the Pokedex",
-            callback: commandExit,
-        },
-        help: {
-            name: "help",
-            description: "Displays a help message",
-            callback: commandHelp,
-        },
-    };
+export async function commandMapb(inState: State) {
+    const locations = await inState.pokeAPI.fetchLocations(inState.prevLocationURL);
+    inState.nextLocationURL = locations.next ?? "";
+    inState.prevLocationURL = locations.previous ?? "";
+    for (const location of locations.results) {
+        console.log(location.name);
+    }
 }
 
-export function startREPL() {
-    const rl = readline.createInterface({
-        input: process.stdin,
-        output: process.stdout,
-        prompt: "Pokedex > ",
-    })
-    rl.prompt()
-    rl.on("line", (input: string) => {
+export function startREPL(inState: State) {
+    inState.rl.prompt()
+    inState.rl.on("line", async (input: string) => {
         const cleaned = cleanInput(input);
         const command = cleaned[0];
-        const matched = getCommands()[command]
+        const matched = inState.commands[command]
         if (matched === undefined) {
             console.log("Unknown command");
-            rl.prompt();
+            inState.rl.prompt();
         }
         else {
             try {
-                matched.callback(getCommands());
-                rl.prompt();
+                await matched.callback(inState);
+                inState.rl.prompt();
             } catch (err) {
                 console.log(err);
             }
