@@ -1,4 +1,3 @@
-import * as readline from "node:readline"
 import { State } from "./state.js"
 
 export function cleanInput(input: string): string[] {

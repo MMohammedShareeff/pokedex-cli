@@ -1,10 +1,20 @@
-export class PokeAPI {
-    public static readonly baseURL = "https://pokeapi.co/api/v2";
+import { Cache } from "./poke-cache.js"
 
-    constructor() { }
+export class PokeAPI {
+    static readonly baseURL = "https://pokeapi.co/api/v2";
+    #cashe: Cache;
+
+    constructor() {
+        this.#cashe = new Cache(1000);
+    }
 
     async fetchLocations(pageURL?: string): Promise<ShallowLocations> {
         const fullURL: string = pageURL ? pageURL : PokeAPI.baseURL + "/location-area"
+        const inCashe = this.#cashe.get<ShallowLocations>(fullURL);
+        if (inCashe) {
+            return inCashe;
+        }
+
         try {
             const response = await fetch(fullURL);
             if (!response.ok) {
@@ -12,6 +22,7 @@ export class PokeAPI {
             }
 
             const result: ShallowLocations = await response.json();
+            this.#cashe.add(fullURL, result);
             return result;
         } catch (error) {
             throw new Error(`Error fetching locations: ${(error as Error).message}`);
@@ -20,6 +31,11 @@ export class PokeAPI {
 
     async fetchLocation(locationName: string): Promise<Location> {
         const fullURL: string = PokeAPI.baseURL + `/location-area/${locationName}`;
+        const inCache = this.#cashe.get<Location>(fullURL);
+        if (inCache) {
+            return inCache;
+        }
+
         try {
             const response = await fetch(fullURL);
             if (!response.ok) {
@@ -27,6 +43,7 @@ export class PokeAPI {
             }
 
             const result: Location = await response.json();
+            this.#cashe.add(fullURL, result);
             return result;
         } catch (error) {
             throw new Error(`Error fetching location: ${(error as Error).message}`);
